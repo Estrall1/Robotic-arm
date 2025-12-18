@@ -1,0 +1,38 @@
+# ============================================================
+# 机械臂抓取模型依赖
+# ============================================================
+
+# PyTorch (根据 CUDA 版本选择合适的版本)
+# 建议先安装 PyTorch: https://pytorch.org/get-started/locally/
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Transformers 和 Qwen 相关
+transformers>=4.40.0
+accelerate>=0.27.0
+qwen-vl-utils>=0.0.2
+
+# 魔搭社区模型下载
+modelscope>=1.10.0
+
+# 参数高效微调 (LoRA)
+peft>=0.8.0
+
+# 数据处理
+numpy>=1.24.0
+scipy>=1.10.0
+pillow>=9.4.0
+opencv-python>=4.7.0
+
+# 配置和日志
+pyyaml>=6.0
+tqdm>=4.65.0
+
+# 实验追踪 (可选)
+wandb>=0.15.0
+tensorboard>=2.13.0
+
+# 开发工具 (可选)
+ipython>=8.0.0
+jupyter>=1.0.0
+matplotlib>=3.7.0
