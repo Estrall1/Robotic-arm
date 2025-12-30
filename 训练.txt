@@ -1,0 +1,12 @@
+您好，代码我已经优化完成了，具体代码在/home/pc-427/xsc/robot_cc，这里，
+训练代码文件就在这个文件夹下面。
+然后具体操作步骤，先激活环境：conda activate robot
+然后就可以开始训练了，
+对于数据集问题 ，您如果想用全部数据集训练，就在终端运行
+python train_v3.py     --config configs/config_v3.yaml     --data_root /media/pc-427/suyixuan2T/Grasp_Planning/graspnet/data     --epochs 100     --batch_size 4
+如果要用train_4这个小数据集训练的话，就在终端运行python train_v3.py \
+    --config configs/config_v3.yaml \
+    --data_root /media/pc-427/suyixuan2T/Grasp_Planning/graspnet/train_4 \
+    --epochs 100 \
+    --batch_size 4
+然后路径什么的我都调试好了，我这边先用小数据集进行训练，先看看效果怎么样，具体您有什么问题可以随时在群里跟我沟通。

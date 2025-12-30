@@ -1,0 +1,85 @@
+# ============================================================
+# 机械臂抓取模型训练配置 V3 - 工业级高精度版本
+# 目标：位置误差 < 1cm，姿态误差 < 8°
+# ============================================================
+
+# 数据配置
+data:
+  data_root: "./data/train_4"
+  camera: "kinect"
+  batch_size: 4                    # 增大batch size提高梯度稳定性
+  num_workers: 4
+  image_size: [480, 640]
+
+  # 数据划分
+  train_ratio: 0.8
+  val_ratio: 0.1
+
+  # 数据增强
+  augment: true
+  normalize_labels: true
+
+# 模型配置
+model:
+  model_path: null
+  version: "v3"                    # 使用 V3 高精度版本
+
+  # 冻结策略
+  freeze_vision: true
+  freeze_llm: true
+
+  # LoRA 配置（增大rank提高适配能力）
+  use_lora: true
+  lora_r: 32                       # 从8增加到32
+  lora_alpha: 64                   # 从16增加到64
+
+  # Dropout（工业场景数据稳定，降低dropout）
+  dropout: 0.1                     # 从0.3降低到0.1
+
+# 训练配置
+training:
+  num_epochs: 100                  # 增加训练轮数
+
+  # 学习率配置
+  lr: 5e-5                         # 降低初始学习率
+  min_lr: 1e-6                     # 最小学习率
+  warmup_epochs: 5                 # 预热轮数
+
+  # 优化器
+  weight_decay: 0.01               # 降低权重衰减
+  grad_clip: 1.0
+
+  # 学习率调度
+  scheduler: "cosine_warmup"       # 使用带预热的余弦退火
+
+  # 早停配置
+  early_stop_patience: 20          # 增加耐心值
+  early_stop_min_delta: 0.0001
+
+  # 保存配置
+  save_interval: 5
+  save_best_only: false            # 保存所有检查点
+
+  # 日志配置
+  log_interval: 5
+
+# 损失函数权重
+loss:
+  position_weight: 2.0             # 增加位置损失权重
+  coarse_weight: 0.5               # 粗预测损失权重
+  orientation_weight: 1.0
+  width_weight: 0.3
+  quality_weight: 0.3
+
+# 输出配置
+output_dir: "checkpoints_v3"
+log_dir: "logs"
+
+# 随机种子
+seed: 42
+
+# 目标精度（用于监控）
+target:
+  position_error_cm: 1.0           # 目标位置误差 < 1cm
+  orientation_error_deg: 8.0       # 目标姿态误差 < 8°
+  success_rate: 0.85               # 目标综合成功率 > 85%

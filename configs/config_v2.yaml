@@ -1,0 +1,67 @@
+# ============================================================
+# 机械臂抓取模型训练配置 V2
+# 针对过拟合问题优化
+# ============================================================
+
+# 数据配置
+data:
+  data_root: "./data/train_4"
+  camera: "kinect"
+  batch_size: 2
+  num_workers: 4
+  image_size: [480, 640]
+
+  # 数据划分
+  train_ratio: 0.8
+  val_ratio: 0.1
+
+  # 数据增强 (防止过拟合)
+  augment: true
+
+  # 标签归一化 (提高训练稳定性)
+  normalize_labels: true
+
+# 模型配置
+model:
+  model_path: null
+
+  # 冻结策略 (减少过拟合风险)
+  freeze_vision: true
+  freeze_llm: true
+
+  # LoRA 配置 (减小参数量)
+  use_lora: true
+  lora_r: 8          # 减小 rank
+  lora_alpha: 16
+
+  # Dropout (防止过拟合)
+  dropout: 0.3
+
+# 训练配置
+training:
+  num_epochs: 50
+
+  # 学习率 (适当增大以加快收敛)
+  lr: 1e-4
+
+  # 权重衰减 (增大以增强正则化)
+  weight_decay: 0.05
+
+  # 梯度裁剪
+  grad_clip: 1.0
+
+  # 早停 (防止过拟合的关键)
+  early_stop_patience: 15
+
+  # 保存间隔
+  save_interval: 5
+
+  # 日志间隔
+  log_interval: 10
+
+# 输出配置
+output_dir: "checkpoints_v2"
+log_dir: "logs"
+
+# 随机种子
+seed: 42

@@ -61,14 +61,15 @@ class GraspNetDataset(Dataset):
         self.image_size = image_size
         self.max_samples_per_scene = max_samples_per_scene
         self.depth_scale = depth_scale
+        self.train_ratio = train_ratio
 
         # 获取所有场景
         self.scenes = self._get_scenes()
 
-        # 划分数据集
+        # 划分数据集（现在返回所有场景）
         self.scenes = self._split_scenes(train_ratio)
 
-        # 构建样本列表
+        # 构建样本列表（在这里按帧划分）
         self.samples = self._build_sample_list()
 
         print(f"[{split}] 加载了 {len(self.scenes)} 个场景, {len(self.samples)} 个样本")
@@ -79,22 +80,14 @@ class GraspNetDataset(Dataset):
         return scene_dirs
 
     def _split_scenes(self, train_ratio: float) -> List[str]:
-        """划分训练/验证/测试集"""
-        all_scenes = self._get_scenes()
-        n_scenes = len(all_scenes)
-        n_train = int(n_scenes * train_ratio)
-        n_val = (n_scenes - n_train) // 2
-
-        if self.split == "train":
-            return all_scenes[:n_train]
-        elif self.split == "val":
-            return all_scenes[n_train:n_train + n_val]
-        else:  # test
-            return all_scenes[n_train + n_val:]
+        """划分训练/验证/测试集 - 使用所有场景，按帧划分"""
+        # 返回所有场景，不按场景划分
+        # 实际的划分会在 _build_sample_list 中按帧进行
+        return self._get_scenes()
 
     def _build_sample_list(self) -> List[Dict]:
-        """构建样本列表"""
-        samples = []
+        """构建样本列表，按帧划分训练/验证/测试集"""
+        all_samples = []
 
         for scene_dir in self.scenes:
             rgb_dir = os.path.join(scene_dir, self.camera, "rgb")
@@ -122,9 +115,19 @@ class GraspNetDataset(Dataset):
 
                 # 检查文件是否存在
                 if os.path.exists(sample["rgb_path"]) and os.path.exists(sample["depth_path"]):
-                    samples.append(sample)
+                    all_samples.append(sample)
 
-        return samples
+        # 按帧划分数据集（每个场景的帧都会被划分）
+        n_samples = len(all_samples)
+        n_train = int(n_samples * self.train_ratio)
+        n_val = (n_samples - n_train) // 2
+
+        if self.split == "train":
+            return all_samples[:n_train]
+        elif self.split == "val":
+            return all_samples[n_train:n_train + n_val]
+        else:  # test
+            return all_samples[n_train + n_val:]
 
     def __len__(self) -> int:
         return len(self.samples)

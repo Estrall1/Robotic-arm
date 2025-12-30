@@ -94,9 +94,9 @@ def evaluate_model(
                     depth_images=depth,
                 )
 
-            # 获取预测
-            grasp_pred = outputs["grasp_pred"].cpu().numpy()
-            quality_pred = torch.sigmoid(outputs["quality_pred"]).cpu().numpy()
+            # 获取预测（先转换为 float32 再转 numpy）
+            grasp_pred = outputs["grasp_pred"].float().cpu().numpy()
+            quality_pred = torch.sigmoid(outputs["quality_pred"]).float().cpu().numpy()
 
             grasp_label_np = grasp_label.cpu().numpy()
             quality_label_np = quality_label.cpu().numpy()
