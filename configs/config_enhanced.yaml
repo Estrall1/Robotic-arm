@@ -1,0 +1,362 @@
+# ============================================================
+# 机械臂抓取模型增强训练配置 - 融合所有创新点
+#
+# 新增功能：
+# 1. 强化学习微调 (RLHF)
+# 2. 可解释性 (Prompt工程)
+# 3. 知识引导增强
+# 4. 推理速度优化
+#
+# 适用模型：Qwen2.5-VL-7B / Qwen3-VL-8B
+# ============================================================
+
+# 模型标识（训练时指定）
+model_name: "qwen2.5"  # "qwen2.5" 或 "qwen3"
+
+# 数据配置
+data:
+  data_root: "./data/train_4"
+  camera: "kinect"
+  batch_size: 1  # 24GB GPU 限制，通过梯度累积实现等效 batch_size=4
+  num_workers: 4
+  image_size: [480, 640]
+
+  # 数据划分
+  train_ratio: 0.8
+  val_ratio: 0.1
+
+  # 数据增强（增强泛化能力）
+  augment: true
+  augment_prob: 0.7
+  color_jitter: true
+  random_crop: true
+  random_flip: true
+
+  normalize_labels: true
+
+# 模型配置
+model:
+  model_path: null  # 如果resume则自动设置
+  version: "enhanced"  # 增强版本
+
+  # 冻结策略
+  freeze_vision: true
+  freeze_llm: true
+
+  # LoRA 配置
+  use_lora: true
+  lora_r: 32
+  lora_alpha: 64
+  lora_dropout: 0.05
+
+  # Dropout
+  dropout: 0.1
+
+  # 深度编码器维度
+  depth_encoder_dim: 512
+
+  # 预测头维度
+  hidden_dim: 1024
+
+# ============================================================
+# 创新点1: 可解释性 & Prompt工程
+# ============================================================
+explainability:
+  enabled: true
+
+  # Prompt模板设计
+  prompt_engineering:
+    enabled: true
+
+    # 基础Prompt
+    base_prompt: |
+      你是一个机械臂抓取专家。分析图像中的物体，预测最优抓取位姿。
+
+      考虑因素：
+      1. 物体的形状、大小和材质
+      2. 物体的重心和稳定抓取点
+      3. 避免碰撞和滑落的风险
+      4. 夹爪的适配性
+
+      请预测最佳的抓取位置、姿态、宽度和质量评分。
+
+    # 任务特定Prompt
+    task_specific_prompts:
+      fragile_object: "注意：该物体易碎，需要轻柔抓取，避免过大压力。"
+      transparent_object: "注意：透明物体，注意光线反射，准确定位边缘。"
+      irregular_shape: "注意：不规则形状，选择稳定的接触面。"
+
+  # 解释生成
+  explanation_generation:
+    enabled: true
+    generate_interval: 10  # 每10个batch生成一次解释
+    explanation_prompt: |
+      基于预测的抓取位姿，请解释：
+      1. 识别到什么物体？
+      2. 为什么选择这个抓取位置？
+      3. 为什么选择这个抓取姿态？
+      4. 有哪些潜在风险？
+      5. 置信度评估。
+
+# ============================================================
+# 创新点2: 知识引导增强
+# ============================================================
+knowledge_guided:
+  enabled: true
+
+  # 物体知识库路径
+  knowledge_base_path: "./data/object_knowledge.yaml"
+
+  # 知识注入策略
+  injection_strategy:
+    type: "prompt_augmentation"  # "prompt_augmentation" 或 "feature_fusion"
+    use_pretrained_knowledge: true
+
+  # 物体属性提取
+  property_extraction:
+    enabled: true
+    extract_material: true    # 提取材质信息
+    extract_fragility: true   # 提取易碎性
+    extract_shape: true       # 提取形状特征
+    extract_weight: true      # 估计重量
+
+  # 策略推理
+  strategy_reasoning:
+    enabled: true
+    use_physical_constraints: true  # 使用物理约束
+    use_safety_rules: true         # 使用安全规则
+
+# ============================================================
+# 创新点3: 强化学习微调 (RLHF)
+# ============================================================
+reinforcement_learning:
+  enabled: true
+
+  # RLHF配置
+  rlhf:
+    enabled: true
+    warmup_epochs: 20  # 前20个epoch用监督学习预热
+
+    # 奖励函数设计
+    reward_function:
+      # 位置奖励
+      position_reward_weight: 2.0
+      position_threshold_cm: 1.0  # < 1cm 得满分
+
+      # 姿态奖励
+      orientation_reward_weight: 1.0
+      orientation_threshold_deg: 8.0  # < 8° 得满分
+
+      # 质量奖励
+      quality_reward_weight: 0.5
+      quality_threshold: 0.8  # > 0.8 得满分
+
+      # 效率奖励
+      efficiency_reward_weight: 0.3
+      penalize_slow_inference: true
+
+      # 安全性奖励
+      safety_reward_weight: 0.5
+      penalize_collision_risk: true
+
+    # PPO配置
+    ppo:
+      enabled: true
+      clip_epsilon: 0.2
+      value_coef: 0.5
+      entropy_coef: 0.01
+      max_grad_norm: 0.5
+      ppo_epochs: 4
+      mini_batch_size: 16
+
+    # 经验回放
+    experience_replay:
+      enabled: true
+      buffer_size: 10000
+      sample_size: 256
+
+# ============================================================
+# 创新点4: 推理速度优化
+# ============================================================
+inference_optimization:
+  enabled: true
+
+  # 模型量化
+  quantization:
+    enabled: false  # 训练时不启用，推理时启用
+    method: "int8"  # "int8" 或 "fp16"
+
+  # 模型剪枝
+  pruning:
+    enabled: false  # 训练时不启用
+    sparsity: 0.3
+
+  # 知识蒸馏
+  knowledge_distillation:
+    enabled: false  # 后期训练启用
+    teacher_model: null
+    temperature: 4.0
+    alpha: 0.7
+
+  # 缓存策略
+  caching:
+    enabled: true
+    cache_vlm_features: true  # 缓存VLM特征
+    cache_size: 1000
+
+  # 批处理优化
+  batch_inference:
+    enabled: true
+    dynamic_batching: true
+    max_batch_size: 8
+
+# ============================================================
+# 训练配置
+# ============================================================
+training:
+  num_epochs: 100
+
+  # 学习率配置
+  lr: 0.00005                                                                                                                                               
+  min_lr: 0.000001 
+  warmup_epochs: 5
+
+  # 优化器
+  optimizer: "adamw"
+  weight_decay: 0.01
+  grad_clip: 1.0
+
+  # 学习率调度
+  scheduler: "cosine_warmup"  # "cosine_warmup" 或 "cosine_restarts"
+
+  # 余弦重启（用于跳出局部最优）
+  cosine_restarts:
+    enabled: false
+    T_0: 10
+    T_mult: 2
+
+  # 梯度累积（等效 batch_size = batch_size * gradient_accumulation_steps = 1 * 4 = 4）
+  gradient_accumulation_steps: 4
+
+  # 梯度检查点（节省 4-6GB 显存）
+  gradient_checkpointing: true
+
+  # 混合精度
+  mixed_precision: true
+  precision: "bf16"  # "bf16" 或 "fp16"
+
+  # 早停配置
+  early_stopping:
+    enabled: true
+    patience: 20
+    min_delta: 0.0001
+    monitor: "val_loss"  # "val_loss" 或 "position_error"
+
+  # 保存配置
+  save_interval: 5
+  save_best_only: false
+  save_optimizer: true
+
+  # 日志配置
+  log_interval: 5
+  log_explanation_samples: true  # 记录解释样本
+
+  # 验证配置
+  val_interval: 1
+  val_with_explanation: true  # 验证时生成解释
+
+# ============================================================
+# 损失函数配置
+# ============================================================
+loss:
+  # 基础损失权重
+  position_weight: 2.0
+  coarse_weight: 0.5
+  orientation_weight: 1.0
+  width_weight: 0.3
+  quality_weight: 0.3
+
+  # 知识引导损失
+  knowledge_consistency_weight: 0.2
+
+  # RL损失（RLHF阶段）
+  rl_policy_weight: 1.0
+  rl_value_weight: 0.5
+
+  # 可解释性损失
+  explain_weight: 0.1
+  explain_consistency_weight: 1.0
+  explain_calibration_weight: 1.0
+
+# ============================================================
+# 评估配置
+# ============================================================
+evaluation:
+  # 定量指标
+  metrics:
+    - "position_error"
+    - "orientation_error"
+    - "width_error"
+    - "quality_score"
+    - "success_rate"
+    - "inference_time"
+
+  # 定性指标
+  qualitative_metrics:
+    - "explanation_quality"
+    - "reasoning_consistency"
+    - "knowledge_usage"
+
+  # 成功标准
+  success_criteria:
+    position_threshold_cm: 1.0
+    orientation_threshold_deg: 8.0
+    quality_threshold: 0.7
+
+# ============================================================
+# 输出配置
+# ============================================================
+output:
+  # 输出目录（会自动添加模型名称后缀）
+  base_dir: "checkpoints_enhanced"
+  log_dir: "logs_enhanced"
+
+  # 实验追踪
+  experiment_tracking:
+    enabled: true
+    project_name: "grasp_llm_enhanced"
+    tags: ["enhanced", "rlhf", "explainable", "knowledge_guided"]
+
+  # 可视化
+  visualization:
+    enabled: true
+    save_attention_maps: true
+    save_explanation_samples: true
+    save_training_curves: true
+
+# ============================================================
+# 对比实验配置
+# ============================================================
+comparison:
+  enabled: true
+  compare_with_baseline: true
+  baseline_checkpoint: null
+
+  # 对比维度
+  compare_dimensions:
+    - "accuracy"
+    - "inference_speed"
+    - "explainability"
+    - "knowledge_usage"
+    - "sample_efficiency"
+
+# 随机种子
+seed: 42
+
+# 目标精度
+target:
+  position_error_cm: 0.7    # 更严格的目标 < 0.7cm
+  orientation_error_deg: 3.0  # 更严格的目标 < 3°
+  success_rate_strict: 0.70  # 严格成功率 > 70%
+  success_rate_loose: 0.95   # 宽松成功率 > 95%
+  inference_time_ms: 100     # 推理时间 < 100ms

@@ -1,0 +1,38 @@
+# 模型权重和检查点（太大，不上传）
+models/
+checkpoints*/
+*.pth
+
+# 数据集
+data/
+
+# 日志
+logs/
+logs_*/
+nohup.out
+*.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# 压缩包
+*.zip
+
+# IDE / 系统
+.DS_Store
+.vscode/
+.idea/
+
+# 杂项
+=*
+ziT5AuO2
+baidupcs-go.zip
+robot_cc/
+comparison_results/
+evaluation_results*/
+train_4.zip
+train_4.1.zip
+1.sh

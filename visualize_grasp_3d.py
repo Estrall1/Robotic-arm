@@ -542,8 +542,8 @@ def generate_grasps_on_objects(points, colors, num_grasps=25):
     return grasps
 
 
-def visualize_grasps(points, colors, grasps, save_path=None):
-    """GraspNet风格可视化 - 同一物体的抓取用相同颜色"""
+def create_geometries(points, colors, grasps):
+    """创建点云和夹爪几何体"""
     import open3d as o3d
 
     print(f"原始点云: {len(points)} 点")
@@ -562,12 +562,11 @@ def visualize_grasps(points, colors, grasps, save_path=None):
 
     geometries = [pcd]
 
-    # 添加夹爪 - 同一物体用相同颜色
+    # 添加夹爪
     graspnet_colors = get_graspnet_colors()
-
     print(f"创建 {len(grasps)} 个夹爪...")
+
     for i, grasp in enumerate(grasps):
-        # 根据object_id选择颜色，同一物体用相同颜色
         obj_id = grasp.get('object_id', i)
         color = graspnet_colors[obj_id % len(graspnet_colors)]
 
@@ -580,6 +579,15 @@ def visualize_grasps(points, colors, grasps, save_path=None):
             tube_radius=0.006
         )
         geometries.extend(gripper_meshes)
+
+    return geometries, pcd
+
+
+def visualize_grasps(points, colors, grasps, save_path=None):
+    """GraspNet风格可视化 - 同一物体的抓取用相同颜色"""
+    import open3d as o3d
+
+    geometries, pcd = create_geometries(points, colors, grasps)
 
     # 可视化
     vis = o3d.visualization.Visualizer()
@@ -620,13 +628,98 @@ def visualize_grasps(points, colors, grasps, save_path=None):
         vis.destroy_window()
 
 
+def create_rotation_gif(points, colors, grasps, output_path, num_frames=60, fps=15):
+    """
+    创建GraspNet官方风格的旋转动图
+
+    Args:
+        points: 点云坐标
+        colors: 点云颜色
+        grasps: 抓取列表
+        output_path: 输出GIF路径
+        num_frames: 帧数 (默认60帧，360度旋转)
+        fps: 帧率 (默认15fps)
+    """
+    import open3d as o3d
+    import imageio
+    import tempfile
+    import shutil
+
+    geometries, pcd = create_geometries(points, colors, grasps)
+    pcd_center = pcd.get_center()
+
+    # 创建临时目录存储帧
+    temp_dir = tempfile.mkdtemp()
+    frame_paths = []
+
+    print(f"生成 {num_frames} 帧旋转动画...")
+
+    # 创建可视化窗口
+    vis = o3d.visualization.Visualizer()
+    vis.create_window(width=800, height=600, visible=False)
+
+    for geom in geometries:
+        vis.add_geometry(geom)
+
+    # 渲染选项
+    opt = vis.get_render_option()
+    opt.background_color = np.array([1, 1, 1])
+    opt.point_size = 2.0
+    opt.light_on = True
+
+    ctr = vis.get_view_control()
+
+    # 生成每一帧
+    for i in range(num_frames):
+        # 计算旋转角度 (360度旋转)
+        angle = 2 * np.pi * i / num_frames
+
+        # 计算相机位置 (绕Y轴旋转)
+        radius = 0.8
+        front_x = radius * np.sin(angle)
+        front_z = -radius * np.cos(angle)
+        front_y = 0.4
+
+        ctr.set_front([front_x, front_y, front_z])
+        ctr.set_lookat(pcd_center)
+        ctr.set_up([0, -1, 0])
+        ctr.set_zoom(0.5)
+
+        vis.poll_events()
+        vis.update_renderer()
+
+        # 保存帧
+        frame_path = os.path.join(temp_dir, f"frame_{i:04d}.png")
+        vis.capture_screen_image(frame_path)
+        frame_paths.append(frame_path)
+
+        if (i + 1) % 10 == 0:
+            print(f"  已生成 {i + 1}/{num_frames} 帧")
+
+    vis.destroy_window()
+
+    # 合成GIF
+    print(f"合成GIF: {output_path}")
+    images = [imageio.imread(p) for p in frame_paths]
+    imageio.mimsave(output_path, images, fps=fps, loop=0)
+
+    # 清理临时文件
+    shutil.rmtree(temp_dir)
+
+    print(f"GIF已���存: {output_path}")
+    print(f"  帧数: {num_frames}, 帧率: {fps}fps, 时长: {num_frames/fps:.1f}s")
+
+
 def main():
     parser = argparse.ArgumentParser(description='GraspNet风格3D可视化')
     parser.add_argument('--rgb', type=str, required=True, help='RGB图像路径')
     parser.add_argument('--depth', type=str, required=True, help='深度图路径')
     parser.add_argument('--checkpoint', type=str, default=None, help='模型检查点路径 (使用模型预测)')
     parser.add_argument('--output', type=str, default=None, help='输出图像路径')
+    parser.add_argument('--gif', type=str, default=None, help='输出GIF动图路径 (如: output.gif)')
     parser.add_argument('--num_grasps', type=int, default=25, help='显示抓取数量')
+    parser.add_argument('--num_frames', type=int, default=60, help='GIF帧数 (默认60)')
+    parser.add_argument('--fps', type=int, default=15, help='GIF帧率 (默认15)')
     parser.add_argument('--no_model', action='store_true', help='不使用模型，仅随机生成')
 
     args = parser.parse_args()
@@ -692,7 +785,17 @@ def main():
     print(f"生成抓取: {len(grasps)} 个")
 
     # 可视化
-    visualize_grasps(points, colors, grasps, save_path=args.output)
+    if args.gif:
+        # 生成旋转动图
+        create_rotation_gif(
+            points, colors, grasps,
+            output_path=args.gif,
+            num_frames=args.num_frames,
+            fps=args.fps
+        )
+    else:
+        # 静态可视化
+        visualize_grasps(points, colors, grasps, save_path=args.output)
 
 
 if __name__ == '__main__':

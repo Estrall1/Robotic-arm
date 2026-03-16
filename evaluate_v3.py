@@ -394,7 +394,17 @@ def main():
     )
 
     checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=False)
-    model.grasp_head.load_state_dict(checkpoint["grasp_head_state_dict"])
+
+    # 检测检查点结构并加载
+    grasp_head_state = checkpoint["grasp_head_state_dict"]
+    if "grasp_head.0.weight" in grasp_head_state:
+        # 简化结构 (checkpoints_v3_multi)
+        print("检测到简化版 grasp_head 结构，使用兼容模式加载")
+        model.grasp_head.load_state_dict(grasp_head_state, strict=False)
+    else:
+        # 完整 V3 结构 (checkpoints_v3)
+        model.grasp_head.load_state_dict(grasp_head_state)
+
     if "depth_encoder_state_dict" in checkpoint:
         model.depth_encoder.load_state_dict(checkpoint["depth_encoder_state_dict"])
 

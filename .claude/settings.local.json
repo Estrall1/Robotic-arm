@@ -1,7 +1,34 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(ls:*)",
+      "Bash(wc:*)",
+      "Bash(openxlab dataset:*)",
+      "Read(//root/.odl/**)",
+      "Read(//root/.opendatalab/**)",
+      "Bash(odl ls:*)",
+      "Bash(find /root/autodl-tmp/robot_cc/data/OpenDataLab___GraspNet-1Billion/ -name \"*.zip*\" -o -name \"*.odl\" 2>/dev/null | head -20; echo \"===\"; du -sh /root/autodl-tmp/robot_cc/data/OpenDataLab___GraspNet-1Billion/ 2>/dev/null)",
+      "Bash(df -h /root/autodl-tmp/; sync; df -h /root/autodl-tmp/)",
+      "Bash(cd /root/autodl-tmp/robot_cc/data && unzip -o OpenDataLab___GraspNet-1Billion/raw/test_novel.zip -d . 2>&1 | tail -5)",
+      "Bash(file /root/autodl-tmp/robot_cc/data/OpenDataLab___GraspNet-1Billion/raw/test_novel.zip; echo \"===\"; xxd /root/autodl-tmp/robot_cc/data/OpenDataLab___GraspNet-1Billion/raw/test_novel.zip | head -3)",
+      "Bash(unzip -o OpenDataLab___GraspNet-1Billion/raw/test_similar.zip -d . 2>&1 | tail -3)",
+      "Bash(grep -r \"test_similar\\\\|test_novel\" /root/autodl-tmp/robot_cc/*.py --include=\"*.py\" | head -10)",
+      "Bash(ls -la /root/autodl-tmp/robot_cc/ | grep -E \"\\\\.py$|\\\\.md$\" | head -20)",
+      "Bash(git -C /root/autodl-tmp/robot_cc log --oneline -10)",
+      "Bash(pip install:*)",
+      "Bash(openxlab login:*)",
+      "Bash(unzip -l /root/autodl-tmp/robot_cc/data/OpenDataLab___GraspNet-1Billion/raw/test_novel.zip 2>&1 | head -30)",
+      "Bash(mkdir -p /root/autodl-tmp/robot_cc/data/test_novel && unzip -o /root/autodl-tmp/robot_cc/data/OpenDataLab___GraspNet-1Billion/raw/test_novel.zip -d /root/autodl-tmp/robot_cc/data/test_novel/ 2>&1 | tail -5)",
+      "Bash(pip list:*)",
+      "Bash(nvidia-smi 2>&1)",
+      "Bash(grep -r \"/media/pc-427\" /root/autodl-tmp/robot_cc/*.py 2>/dev/null)",
+      "Bash(python -c \"import transformers; print\\(f'Transformers version: {transformers.__version__}'\\)\" 2>&1)",
+      "Bash(du -sh /root/autodl-tmp/robot_cc/models/Qwen/*/)",
+      "Bash(python -c \"import torch; print\\(f'CUDA available: {torch.cuda.is_available\\(\\)}'\\); print\\(f'Device: {torch.cuda.get_device_name\\(0\\) if torch.cuda.is_available\\(\\) else \\\\\"CPU\\\\\"}'\\)\" 2>&1)",
+      "Bash(python -c \"import sys; print\\(f'Python version: {sys.version}'\\)\")",
+      "Bash(df -h /root/autodl-tmp/ && echo \"===\" && du -sh /root/autodl-tmp/robot_cc/checkpoints*/ 2>/dev/null && echo \"===\" && du -sh /root/autodl-tmp/robot_cc/models/ 2>/dev/null && echo \"===\" && du -sh /root/autodl-tmp/robot_cc/data/ 2>/dev/null)",
+      "Bash(kill 43133 2>/dev/null && echo \"已停止\" && grep \"验证\" /root/autodl-tmp/robot_cc/logs/qwen3_multi_train_v2.log | tail -3)"
     ]
   }
 }

@@ -342,37 +342,42 @@ class EnhancedOrientationHead(nn.Module):
 
 class GraspPredictionHeadV3(nn.Module):
     """
-    抓取预测头 V3 - 高精度版本
+    抓取预测头 V3 - 与训练时结构完全一致
+
+    包含:
+    - cross_attention: 多模态交叉注意力
+    - depth_proj: 深度特征投影
+    - fusion_proj: 融合投影
+    - position_head: 增强版位置预测头
+    - orientation_head: 增强版姿态预测头
+    - width_head: 宽度预测头
+    - quality_head: 质量预测头
     """
 
     def __init__(self, hidden_size: int = 3584, depth_dim: int = 512, dropout: float = 0.1):
         super().__init__()
 
-        combined_dim = hidden_size + depth_dim
-
-        # 特征融合（交叉注意力）
+        # 多模态交叉注意力 (与训练时一致: embed_dim=hidden_size)
         self.cross_attention = nn.MultiheadAttention(
-            embed_dim=hidden_size,
-            num_heads=8,
-            dropout=dropout,
-            batch_first=True,
+            embed_dim=hidden_size, num_heads=8, dropout=dropout, batch_first=True
         )
 
+        # 深度特征投影 (与训练时一致: 512 -> hidden_size)
         self.depth_proj = nn.Linear(depth_dim, hidden_size)
 
-        # 融合后投影
+        # 融合投影
         self.fusion_proj = nn.Sequential(
             nn.Linear(hidden_size * 2, 1024),
             nn.LayerNorm(1024),
-            nn.GELU(),
-            nn.Dropout(dropout),
         )
 
-        # 各预测头
+        # 增强版位置预测头
         self.position_head = EnhancedPositionHead(1024, dropout)
+
+        # 增强版姿态预测头
         self.orientation_head = EnhancedOrientationHead(1024, dropout)
 
-        # 夹爪宽度预测
+        # 宽度预测头
         self.width_head = nn.Sequential(
             nn.Linear(1024, 256),
             nn.GELU(),
@@ -382,7 +387,7 @@ class GraspPredictionHeadV3(nn.Module):
             nn.Sigmoid(),
         )
 
-        # 质量预测
+        # 质量预测头 (与训练时一致: 无 LayerNorm)
         self.quality_head = nn.Sequential(
             nn.Linear(1024, 256),
             nn.GELU(),
@@ -397,32 +402,28 @@ class GraspPredictionHeadV3(nn.Module):
             hidden_states: (B, hidden_size) 来自视觉语言模型
             depth_features: (B, depth_dim) 来自深度编码器
         """
-        batch_size = hidden_states.size(0)
+        # 深度特征投影
+        depth_proj = self.depth_proj(depth_features)  # (B, 1024)
 
-        # 投影深度特征
-        depth_proj = self.depth_proj(depth_features)
+        # 交叉注意力（需要扩展维度）
+        hidden_expanded = hidden_states.unsqueeze(1)  # (B, 1, hidden_size)
+        depth_expanded = depth_proj.unsqueeze(1)  # (B, 1, 1024)
 
-        # 交叉注意力融合
-        # 将特征reshape为序列形式
-        hidden_seq = hidden_states.unsqueeze(1)  # (B, 1, D)
-        depth_seq = depth_proj.unsqueeze(1)      # (B, 1, D)
+        # 简化：直接拼接融合
+        fused = torch.cat([hidden_states, depth_proj], dim=-1)  # (B, hidden_size + 1024)
+        fused = self.fusion_proj(fused)  # (B, 1024)
 
-        attended, _ = self.cross_attention(
-            query=hidden_seq,
-            key=depth_seq,
-            value=depth_seq,
-        )
-        attended = attended.squeeze(1)  # (B, D)
+        # 位置预测（粗-细）
+        position, coarse_position = self.position_head(fused)
 
-        # 拼接融合
-        fused = torch.cat([hidden_states, attended], dim=-1)
-        features = self.fusion_proj(fused)
+        # 姿态预测
+        orientation = self.orientation_head(fused)
 
-        # 各分支预测
-        position, coarse_position = self.position_head(features)
-        orientation = self.orientation_head(features)
-        width = self.width_head(features) * 0.1  # 缩放到0-0.1m
-        quality = self.quality_head(features)
+        # 宽度预测
+        width = self.width_head(fused) * 0.1  # 缩放到 0-0.1m
+
+        # 质量预测
+        quality = self.quality_head(fused)
 
         return {
             "position": position,
@@ -430,6 +431,63 @@ class GraspPredictionHeadV3(nn.Module):
             "orientation": orientation,
             "width": width,
             "quality": quality,
+        }
+
+
+class GraspPredictionHeadLegacy(nn.Module):
+    """
+    旧版抓取预测头 - 用于加载旧的 checkpoint
+
+    结构与训练时的简单版本一致:
+    - grasp_head: Sequential (输出 8 维: 3位置 + 4四元数 + 1宽度)
+    - quality_head: Sequential (输出 1 维)
+    """
+
+    def __init__(self, hidden_size: int = 3584, output_dim: int = 8, dropout: float = 0.1):
+        super().__init__()
+
+        self.grasp_head = nn.Sequential(
+            nn.Linear(hidden_size, 1024),
+            nn.LayerNorm(1024),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(1024, 512),
+            nn.LayerNorm(512),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(512, output_dim),
+        )
+
+        self.quality_head = nn.Sequential(
+            nn.Linear(hidden_size, 256),
+            nn.LayerNorm(256),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(256, 1),
+        )
+
+    def forward(self, hidden_states: torch.Tensor,
+                depth_features: torch.Tensor = None) -> Dict[str, torch.Tensor]:
+        """
+        Args:
+            hidden_states: (B, hidden_size) 来自视觉语言模型
+            depth_features: 忽略 (兼容接口)
+        """
+        grasp_pred = self.grasp_head(hidden_states)
+        quality = self.quality_head(hidden_states)
+
+        # 拆分输出以兼容新接口
+        position = grasp_pred[:, :3]
+        orientation = F.normalize(grasp_pred[:, 3:7], p=2, dim=-1)
+        width = grasp_pred[:, 7:8]
+
+        return {
+            "position": position,
+            "coarse_position": position,  # 旧版没有粗预测
+            "orientation": orientation,
+            "width": width,
+            "quality": quality,
+            "grasp_pred": grasp_pred,  # 保留原始输出
         }
 
 
@@ -731,11 +789,12 @@ class Qwen3GraspModelV3(nn.Module):
         depth_images: torch.Tensor,
         grasp_labels: Optional[torch.Tensor] = None,
         quality_labels: Optional[torch.Tensor] = None,
+        instruction: str = "预测机械臂最优抓取位置和姿态",
     ) -> Dict:
         """前向传播"""
 
         # 准备输入
-        inputs = self.prepare_inputs(rgb_images)
+        inputs = self.prepare_inputs(rgb_images, task_prompt=instruction)
         inputs = {k: v.to(self.device) if isinstance(v, torch.Tensor) else v
                   for k, v in inputs.items()}
 
@@ -822,18 +881,35 @@ class Qwen3GraspModelV3(nn.Module):
         print(f"检查点已保存: {path}")
 
     def load_checkpoint(self, path: str, optimizer=None):
-        """加载检查点"""
-        checkpoint = torch.load(path, map_location=self.device)
+        """加载检查点，自动检测权重格式"""
+        checkpoint = torch.load(path, map_location=self.device, weights_only=False)
 
-        self.grasp_head.load_state_dict(checkpoint["grasp_head_state_dict"])
+        grasp_head_state = checkpoint["grasp_head_state_dict"]
+
+        # 检测权重格式：旧版用 "grasp_head.0.weight"，新版用 "cross_attention..."
+        is_legacy_format = any(k.startswith("grasp_head.") for k in grasp_head_state.keys())
+
+        if is_legacy_format:
+            print("检测到旧版权重格式，切换到兼容模式...")
+            # 替换为旧版预测头
+            self.grasp_head = GraspPredictionHeadLegacy(
+                hidden_size=self.hidden_size,
+                dropout=self.dropout,
+            ).to(self.device)
+            self.grasp_head.load_state_dict(grasp_head_state)
+            print("grasp_head (Legacy) 权重加载成功")
+        else:
+            # 新版格式直接加载
+            self.grasp_head.load_state_dict(grasp_head_state)
+            print("grasp_head (V3) 权重加载成功")
+
+        # 加载 depth_encoder
         if "depth_encoder_state_dict" in checkpoint:
             self.depth_encoder.load_state_dict(checkpoint["depth_encoder_state_dict"])
-
-        if optimizer and "optimizer_state_dict" in checkpoint:
-            optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+            print("depth_encoder 权重加载成功")
 
         print(f"检查点已加载: {path}")
         print(f"  - Epoch: {checkpoint.get('epoch', 'N/A')}")
-        print(f"  - Position Error: {checkpoint.get('position_error_cm', 'N/A'):.2f} cm")
+        print(f"  - 权重格式: {'Legacy' if is_legacy_format else 'V3'}")
 
         return checkpoint.get("epoch", 0), checkpoint.get("val_loss", 0.0)

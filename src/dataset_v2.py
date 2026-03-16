@@ -314,7 +314,8 @@ class GraspNetDatasetV2(Dataset):
             "rgb": rgb_tensor,
             "depth": depth_tensor,
             "grasp_label": torch.from_numpy(grasp_label),
-            "quality": torch.tensor([grasp["quality"]], dtype=torch.float32),
+            "quality_label": torch.tensor([grasp["quality"]], dtype=torch.float32),
+            "obj_name": objects[0]["obj_name"] if objects else "unknown",
             "scene_id": os.path.basename(sample["scene_dir"]),
             "frame_id": sample["frame_id"],
         }
@@ -325,7 +326,8 @@ def custom_collate_fn(batch: List[Dict]) -> Dict:
     rgb = torch.stack([item["rgb"] for item in batch])
     depth = torch.stack([item["depth"] for item in batch])
     grasp_label = torch.stack([item["grasp_label"] for item in batch])
-    quality = torch.stack([item["quality"] for item in batch])
+    quality_label = torch.stack([item["quality_label"] for item in batch])
+    obj_names = [item["obj_name"] for item in batch]
     scene_ids = [item["scene_id"] for item in batch]
     frame_ids = [item["frame_id"] for item in batch]
 
@@ -333,7 +335,8 @@ def custom_collate_fn(batch: List[Dict]) -> Dict:
         "rgb": rgb,
         "depth": depth,
         "grasp_label": grasp_label,
-        "quality": quality,
+        "quality_label": quality_label,
+        "obj_names": obj_names,
         "scene_id": scene_ids,
         "frame_id": frame_ids,
     }

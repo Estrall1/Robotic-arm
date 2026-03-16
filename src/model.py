@@ -393,7 +393,7 @@ class Qwen3GraspModel(nn.Module):
 
     def load_checkpoint(self, path: str, optimizer=None):
         """加载检查点"""
-        checkpoint = torch.load(path, map_location=self.device)
+        checkpoint = torch.load(path, map_location=self.device, weights_only=False)
 
         self.grasp_head.load_state_dict(checkpoint["grasp_head_state_dict"])
 
